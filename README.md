@@ -37,7 +37,7 @@ Sistem AkutuStocks terdiri dari tiga lapisan. Folder `ai/` hanya berisi layanan 
 | Lapisan | Teknologi | Dikerjakan oleh | Hosting |
 |---|---|---|---|
 | Front-end | React + Vite | tim Full-stack | Vercel |
-| Back-end | Express (REST API `/api/v1`) | tim Full-stack | - |
+| Back-end | Express (REST API `/api/v1`) | tim Full-stack | Vercel |
 | Database | PostgreSQL (Supabase) | tim Full-stack | Supabase |
 | **Layanan AI** | **Python 3.13, FastAPI, Uvicorn, Pydantic** | **tim Gen AI (folder `ai/` ini)** | **Vercel** |
 
@@ -170,7 +170,7 @@ Swagger: http://127.0.0.1:8000/docs
 
 | Variabel | Fungsi | Contoh |
 |---|---|---|
-| `GEMINI_API_KEY` | API key Gemini (jangan di-commit) | - |
+| `GEMINI_API_KEY` | API key Gemini | - |
 | `GEMINI_MODEL` | model Gemini | `gemini-3.5-flash-lite` |
 | `GEMINI_TIMEOUT_MS` | batas waktu panggilan Gemini | `15000` |
 | `INTENT_THRESHOLD` | skor minimum intent | `0.4` |
@@ -182,6 +182,18 @@ Swagger: http://127.0.0.1:8000/docs
 | `RAG_TOP_K` | jumlah bagian panduan yang diambil | `3` |
 | `RAG_MIN_SKOR_VEKTOR` / `RAG_MIN_SKOR_TFIDF` | skor minimum agar bagian dianggap relevan | `0.65` / `0.2` |
 | `MODEL_PATH` | lokasi model | `models/intent_model.joblib` |
+
+### Tautan model
+
+Model dan indeks RAG juga tersedia di Google Drive: [folder model AkutuStocks](https://drive.google.com/drive/folders/1JC3iHx8nOt2T0GM9Sm8AV_BrQHXmj5Ks?usp=sharing).
+
+| Berkas di Drive | Lokasi di repositori | Fungsi |
+|---|---|---|
+| `intent_model.joblib` | `ai/models/intent_model.joblib` | model intent (TF-IDF + Logistic Regression) |
+| `indeks/embeddings.npy`, `indeks/meta.json` | `ai/data/indeks/` | indeks vektor RAG |
+| `korpus/prosedur_stok.md` | `ai/data/korpus/prosedur_stok.md` | korpus panduan prosedur (sumber indeks) |
+
+Untuk memuat model dari Drive, unduh `intent_model.joblib`, simpan di `ai/models/`, lalu jalankan layanan (`MODEL_PATH` bawaan: `models/intent_model.joblib`). Salinan yang sama sudah ada di repositori, jadi unduhan ini hanya diperlukan bila berkas di repositori tidak terpakai. Indeks RAG yang tersimpan hanya cocok dengan korpus di atas; bila korpus diubah, bangun ulang dengan `python scripts/bangun_indeks.py` (butuh `GEMINI_API_KEY`).
 
 ### Pengujian
 
@@ -246,7 +258,7 @@ Gabungan uji intent dan pertanyaan Staff (140 pertanyaan): accuracy 0,879, macro
 - Set uji penolakan hanya 10 pertanyaan, jadi belum mewakili ragam pertanyaan di luar konteks yang sebenarnya. Pada set di luar konteks (15), tiga kalimat salah: "berapa tinggi gunung everest" terbaca `cek_stok`, serta "bagaimana cara memasak rendang" dan "cara kirim barang ke luar negeri" terbaca `prosedur_stok`.
 - Sembilan kalimat "format berkas kasir pintar yang benar seperti apa" tertukar ke `status_selisih`, dan tiga kalimat "cara mengemas dan mengirim paket" tertukar ke `prosedur_stok`.
 - Korpus RAG (`data/korpus/prosedur_stok.md`) disusun tim dari Project Plan dan PIC AkutuSocks menyerahkan isinya kepada tim, jadi bukan SOP tertulis milik toko. Isinya perlu diperbarui bila prosedur nyata berbeda.
-- Korpus belum memuat langkah rinci di aplikasi (menu dan tombol), sehingga pertanyaan "bagaimana cara..." hanya dijawab sebatas yang tertulis. Contohnya, "gimana cara memindahkan barang antar gudang?" dijawab dari panduan tetapi tanpa langkah menu. Panduan penggunaan sedang disusun (lihat [Status](#status)). Tanpa indeks vektor, layanan memakai TF-IDF yang lebih lemah pada parafrasa.
+- Korpus belum memuat langkah rinci di aplikasi (menu dan tombol), sehingga pertanyaan "bagaimana cara..." hanya dijawab sebatas yang tertulis. Contohnya, "gimana cara memindahkan barang antar gudang?" dijawab dari panduan tetapi tanpa langkah menu. Guidebook per peran (Owner, SPV, dan Staff) sudah disusun, tetapi isinya belum dimasukkan ke korpus RAG (lihat [Status](#status)). Tanpa indeks vektor, layanan memakai TF-IDF yang lebih lemah pada parafrasa.
 - Pertanyaan di luar panduan yang masih dekat dengan isi korpus bisa lolos ambang. "apakah sistem bisa mencetak struk penjualan" mengembalikan bagian "Hal yang tidak ditangani sistem"; jawabannya jujur, tetapi bukan penolakan.
 - Ambang `RAG_MIN_SKOR_VEKTOR` (0,65) dikalibrasi pada hanya 20 pertanyaan, jadi perlu dicek ulang dengan pertanyaan nyata.
 
@@ -353,18 +365,6 @@ vercel.json     konfigurasi deploy Vercel
 Layanan production: **https://akutustocks-ai.vercel.app** (Swagger di `/docs`, status di `/health`). Dari monorepo, set **Root Directory = `ai`** pada proyek Vercel. Dideploy ke Vercel sebagai satu Vercel Function (entrypoint `app/main.py`, konfigurasi di `vercel.json`). `GEMINI_API_KEY` dan `SERVICE_API_KEY` diisi di dashboard Vercel dan tidak disimpan di repositori. Permintaan pertama setelah sepi bisa lebih lambat karena model dan indeks dimuat ulang. Langkah lengkap dan pemeriksaan setelah deploy: [`docs/panduan-deploy-vercel.md`](docs/panduan-deploy-vercel.md). Panduan integrasi untuk tim back-end: [`docs/panduan-integrasi-fullstack.md`](docs/panduan-integrasi-fullstack.md).
 
 Untuk menjalankan di server lain, start command-nya `uvicorn app.main:app --host 0.0.0.0 --port $PORT` dengan health check `/health`.
-
-## Status
-
-- [x] Model intent, `/predict-intent`, `/ask` dengan penanganan kegagalan dan kuota, Swagger
-- [x] Deploy ke Vercel (https://akutustocks-ai.vercel.app), autentikasi `X-API-Key` aktif, dokumen diserahkan ke tim Full-stack
-- [x] Integrasi dengan back-end: pertanyaan stok dan prosedur dijawab lewat aplikasi produksi (AE-14, AE-15)
-- [x] Log inferensi tersimpan di database (AE-16); kolom `source` dan `notice_code` belum disimpan
-- [x] Pengujian penolakan pertanyaan di luar konteks (10 pertanyaan): 10 dari 10 pada layanan deploy
-- [x] Kode RAG untuk `prosedur_stok` (korpus, pencarian, jawaban, uji offline)
-- [x] Indeks vektor dibangun dengan embedding Gemini dan diuji dengan `scripts/uji_rag.py`
-- [x] Isi korpus dikonfirmasi PIC AkutuSocks (mengikuti rancangan tim)
-- [ ] Penambahan langkah penggunaan di aplikasi (menu dan tombol) ke korpus setelah UI final (panduan penggunaan sedang disusun)
 
 ## Sumber dan library
 
